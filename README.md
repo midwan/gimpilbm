@@ -312,6 +312,12 @@ run.
 The GitHub Actions workflow in `.github/workflows/ci.yml` runs all of this
 on Linux, Windows and macOS and builds the release archives.
 
+## Changes in 1.0.1
+
+- macOS release downloads are signed with Developer ID and notarized by Apple.
+- The macOS installer, when available, installs into the current user's
+  GIMP plug-in folders without a postinstall script.
+
 ## Changes in 1.0.0
 
 - Ported to GIMP 3.0 and 3.2. Fixes [unwind/gimpilbm#8].

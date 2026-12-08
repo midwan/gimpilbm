@@ -1,5 +1,5 @@
 project('gimpilbm', 'c',
-  version: '1.0.0',
+  version: '1.0.1',
   license: 'GPL-2.0-only',
   meson_version: '>=0.60.0',
   default_options: [
