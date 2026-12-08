@@ -183,10 +183,10 @@ typedef enum
 {
   ILBM_MASK_NONE,  /* Alpha is ignored. */
   ILBM_MASK_PLANE, /* Mask plane (ILBM), genlock bit (RGBN/RGB8);
-                    * PBM uses ILBM_MASK_COLOR when the image has alpha, on
-                    * transparent_index if no opaque pixel uses it, else on
-                    * the first index none uses (ILBM_ERROR_ARGUMENT if
-                    * opaque pixels use all 256). */
+                    * PBM uses ILBM_MASK_COLOR when some pixel is
+                    * transparent, on transparent_index if no opaque pixel
+                    * uses it, else on the first index none uses
+                    * (ILBM_ERROR_ARGUMENT if opaque pixels use all 256). */
   ILBM_MASK_COLOR  /* Indexed formats: transparentColor. Transparent pixels
                     * are written as transparent_index, and the BMHD masks
                     * that index even when the image has no alpha. Formats

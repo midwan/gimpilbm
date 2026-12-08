@@ -351,11 +351,15 @@ detect_ehb (const uint8_t *palette,
   return 0;
 }
 
+/* Return values of free_transparent_index() besides an index. */
+#define NO_TRANSPARENT_PIXEL (-1)
+#define NO_FREE_INDEX        (-2)
+
 /*
  * The index that transparent pixels of a PBM get when a mask plane was asked
- * for: `preferred` if no opaque pixel uses it, else the first palette entry
- * no opaque pixel uses, else the first entry past the palette. Returns -1
- * when opaque pixels use all 256 indices.
+ * for: `preferred` if no opaque pixel uses it, else the first index no
+ * opaque pixel uses (past the palette if need be). NO_TRANSPARENT_PIXEL when
+ * no pixel needs one, NO_FREE_INDEX when opaque pixels use all 256.
  */
 static int
 free_transparent_index (const IlbmImage *image,
@@ -364,12 +368,17 @@ free_transparent_index (const IlbmImage *image,
 {
   const size_t n = (size_t) image->width * image->height;
   uint8_t      used[256] = { 0 };
+  int          transparent = 0;
 
   for (size_t i = 0; i < n; i++)
     {
       if (image->pixels[i * 2 + 1] >= threshold)
         used[image->pixels[i * 2]] = 1;
+      else
+        transparent = 1;
     }
+  if (! transparent)
+    return NO_TRANSPARENT_PIXEL;
   if (! used[preferred])
     return (int) preferred;
   for (unsigned i = 0; i < 256; i++)
@@ -377,7 +386,7 @@ free_transparent_index (const IlbmImage *image,
       if (! used[i])
         return (int) i;
     }
-  return -1;
+  return NO_FREE_INDEX;
 }
 
 static IlbmStatus
@@ -400,22 +409,25 @@ make_plan (const IlbmImage         *image,
     return ilbm_fail (error, error_size, ILBM_ERROR_ARGUMENT,
                       "PBM needs an indexed image");
 
-  /* PBM has no mask plane: its alpha becomes a transparent color, on an
-   * index that no opaque pixel uses. */
+  /* PBM has no mask plane: transparent pixels get a color key on an index
+   * that no opaque pixel uses; without transparent pixels there is no mask. */
   if (mask == ILBM_MASK_PLANE && format == ILBM_FORMAT_PBM)
     {
-      mask = image->has_alpha ? ILBM_MASK_COLOR : ILBM_MASK_NONE;
-      if (image->has_alpha)
-        {
-          const int index = free_transparent_index (image,
-                                                    options->alpha_threshold,
-                                                    transparent);
+      const int index = image->has_alpha
+                        ? free_transparent_index (image, options->alpha_threshold,
+                                                  transparent)
+                        : NO_TRANSPARENT_PIXEL;
 
-          if (index < 0)
-            return ilbm_fail (error, error_size, ILBM_ERROR_ARGUMENT,
-                              "PBM has no mask plane, and all 256 colors are "
-                              "used by opaque pixels, so none is free to mark "
-                              "transparency");
+      if (index == NO_FREE_INDEX)
+        return ilbm_fail (error, error_size, ILBM_ERROR_ARGUMENT,
+                          "PBM has no mask plane, and all 256 colors are "
+                          "used by opaque pixels, so none is free to mark "
+                          "transparency");
+      if (index == NO_TRANSPARENT_PIXEL)
+        mask = ILBM_MASK_NONE;
+      else
+        {
+          mask        = ILBM_MASK_COLOR;
           transparent = (unsigned) index;
         }
     }

@@ -758,6 +758,30 @@ test_pbm_mask_fallback (void)
     free (data);
     ilbm_image_clear (&in);
   }
+
+  /* The same colours with nothing transparent need no mask at all. */
+  image_alloc (&in, 256, 1, ILBM_COLOR_INDEXED, 1);
+  random_palette (&in, 256);
+  for (unsigned i = 0; i < 256; i++)
+    {
+      in.pixels[i * 2]     = (uint8_t) i;
+      in.pixels[i * 2 + 1] = 255;
+    }
+  if (encode_decode (&in, &options, &out, "PBM, 256 opaque colours, no transparency"))
+    {
+      CHECK (out.masking == ILBM_MASKING_NONE && ! out.has_alpha,
+             "PBM without transparency: masking %u", out.masking);
+      for (unsigned i = 0; i < 256; i++)
+        {
+          if (out.pixels[i] != i)
+            {
+              CHECK (0, "PBM without transparency: pixel %u is %u", i, out.pixels[i]);
+              break;
+            }
+        }
+    }
+  ilbm_image_clear (&in);
+  ilbm_image_clear (&out);
 }
 
 int
