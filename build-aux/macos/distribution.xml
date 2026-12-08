@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>IFF-ILBM plug-in for GIMP 3</title>
+  <options customize="never"/>
+  <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+  <choices-outline>
+    <line choice="plug-in"/>
+  </choices-outline>
+  <choice id="plug-in" visible="false" customLocation="/tmp/gimp_plugin">
+    <pkg-ref id="io.github.midwan.gimpilbm.pkg" version="@VERSION@" onConclusion="none">temp_plugin.pkg</pkg-ref>
+  </choice>
+</installer-gui-script>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="addon">
+  <id>org.gimp.GIMP.Plugin.ILBM</id>
+  <extends>org.gimp.GIMP</extends>
+  <name>IFF-ILBM</name>
+  <summary>Import and export Amiga IFF-ILBM images</summary>
+  <description>
+    <p>
+      Opens and exports IFF images as used on the Amiga: ILBM, PBM, ACBM,
+      RGBN and RGB8, including Extra Half-Brite, HAM6 and HAM8, 24-bit
+      images, mask planes and transparent colors. Only the first frame of
+      an ANIM file is read.
+    </p>
+    <p>
+      This plug-in replaces the import-only IFF loader that comes with GIMP 3.
+    </p>
+  </description>
+  <url type="homepage">https://github.com/midwan/gimpilbm</url>
+  <url type="bugtracker">https://github.com/midwan/gimpilbm/issues</url>
+  <developer id="io.github.midwan">
+    <name>Dimitris Panokostas</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-2.0-only</project_license>
+  <releases>
+    <release version="1.0.0" date="2026-12-08">
+      <description>
+        <p>Port to GIMP 3.0 and 3.2 with a rewritten IFF codec and export of HAM6, HAM8, PBM, RGBN and RGB8.</p>
+      </description>
+    </release>
+  </releases>
+</component>

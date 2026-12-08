@@ -1,0 +1,41 @@
+{
+    "id": "org.gimp.GIMP.Plugin.ILBM",
+    "branch": "3",
+    "runtime": "org.gimp.GIMP",
+    "runtime-version": "stable",
+    "sdk": "org.gnome.Sdk//51",
+    "build-extension": true,
+    "separate-locales": false,
+    "build-options": {
+        "prefix": "/app/extensions/ILBM"
+    },
+    "modules": [
+        {
+            "name": "gimpilbm",
+            "buildsystem": "meson",
+            "config-opts": [
+                "--buildtype=release",
+                "-Dplugin=enabled",
+                "-Dtests=false",
+                "-Dplugindir=/app/extensions/ILBM/plug-ins"
+            ],
+            "post-install": [
+                "install -Dm644 ../build-aux/flatpak/org.gimp.GIMP.Plugin.ILBM.metainfo.xml ${FLATPAK_DEST}/share/metainfo/org.gimp.GIMP.Plugin.ILBM.metainfo.xml"
+            ],
+            "sources": [
+                {
+                    "type": "dir",
+                    "path": "../..",
+                    "skip": [
+                        ".git",
+                        ".flatpak-builder",
+                        "flatpak_app",
+                        "repo",
+                        "build",
+                        "_build"
+                    ]
+                }
+            ]
+        }
+    ]
+}
