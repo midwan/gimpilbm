@@ -66,13 +66,16 @@ if [ "$mode" = release ]; then
 
   printf '%s' "$APPLE_DEVID_CERT_BASE64" | base64 --decode > "$work/application.p12"
   security import "$work/application.p12" -k "$keychain" -f pkcs12 \
-    -P "$APPLE_DEVID_CERT_P12_PASSWORD" -T /usr/bin/codesign
+    -P "$APPLE_DEVID_CERT_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
   if [ "$make_installer" = 1 ]; then
     printf '%s' "$APPLE_INSTALLER_CERT_BASE64" | base64 --decode > "$work/installer.p12"
     security import "$work/installer.p12" -k "$keychain" -f pkcs12 \
-      -P "$APPLE_INSTALLER_CERT_P12_PASSWORD" -T /usr/bin/productsign
+      -P "$APPLE_INSTALLER_CERT_P12_PASSWORD" -T /usr/bin/productsign -T /usr/bin/security
   fi
-  security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
+  if ! security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" >/dev/null; then
+    echo 'Could not set signing access on the temporary keychain.' >&2
+    exit 1
+  fi
   codesign --force --keychain "$keychain" --sign "$APPLE_CODESIGN_IDENTITY" \
     --options runtime --timestamp --entitlements "$here/file-ilbm.entitlements" "$plugin"
   # Verify the signing certificate on every slice, regardless of the identity selector.
