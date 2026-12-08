@@ -1,465 +1,105 @@
-# Builds and tests the codec and the GIMP 3 plug-in on Linux, Windows and
-# macOS, builds the Flatpak extension, and on a v* tag collects the release
-# archives into a draft GitHub release.
+# One-off dispatch to package the already released v1.0.4 universal executable.
+# This branch cannot publish a release or change the workflow on master.
+name: Sign the v1.0.4 macOS installer
 
-name: CI
-
-on:
-  push:
-    branches: ['**']
-    tags: ['v*']
-  pull_request:
-  workflow_dispatch:
+on: workflow_dispatch
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  # Official GIMP packages used to build and test on Windows and macOS.
-  # Checksums from https://download.gimp.org/gimp/v3.2/{windows,macos}/SHA256SUMS
-  GIMP_SERIES: '3.2'
-  GIMP_VERSION: '3.2.8'
-  GIMP_WINDOWS_SHA256: 1d78874295661d791eaf149982e9b3564888631ea29186da5ff99e8114020a5b
-  GIMP_MACOS_ARM64_SHA256: 06404a375106b7613ba3a14c7d8d9a7cbe18b9b9e2b2050bb72f3162cbcfc395
-  GIMP_MACOS_X86_64_SHA256: 7746487985d7143b190692500b58d5317b6ce916a60f8139a76df5eea1e920db
-  # Used in archive names: the tag on release builds.
-  PKG_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'snapshot' }}
-
 jobs:
-  codec:
-    name: Codec tests, sanitizers and fuzzing
-    runs-on: ubuntu-24.04
-    container: debian:testing
+  notarize-installer:
+    if: github.repository == 'BlitterStudio/gimpilbm' && github.ref == 'refs/heads/release-v1.0.4-macos-installer' && github.actor == 'midwan'
+    runs-on: macos-15-intel
     timeout-minutes: 30
-    steps:
-      - name: Install build tools
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
-            ca-certificates gcc libc6-dev clang libclang-rt-dev \
-            meson ninja-build python3 ffmpeg
-
-      - uses: actions/checkout@v7
-
-      - name: Unit tests (gcc)
-        run: |
-          meson setup build -Dplugin=disabled
-          meson test -C build --print-errorlogs
-
-      - name: Unit tests with AddressSanitizer and UBSan (gcc)
-        env:
-          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-        run: |
-          meson setup build-asan -Dplugin=disabled -Db_sanitize=address,undefined -Db_lundef=false
-          meson test -C build-asan --print-errorlogs
-
-      - name: Fuzz the decoder for 60 seconds (clang, libFuzzer)
-        env:
-          CC: clang
-        run: |
-          meson setup build-fuzz -Dplugin=disabled -Dtests=false -Dfuzzing=true \
-            -Db_sanitize=address,undefined -Db_lundef=false \
-            -Dc_args=-fno-sanitize-recover=all
-          meson compile -C build-fuzz
-          mkdir -p fuzz-corpus fuzz-artifacts
-          # test-decode writes its hand-made test files as seeds.
-          ./build/test-decode fuzz-corpus
-          ./build-fuzz/fuzz-ilbm -max_total_time=60 -timeout=10 -rss_limit_mb=2048 \
-            -print_final_stats=1 -artifact_prefix=fuzz-artifacts/ fuzz-corpus
-
-      - name: Upload fuzzer findings
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: fuzz-artifacts
-          path: fuzz-artifacts/
-          if-no-files-found: ignore
-
-  linux:
-    name: Linux plug-in, ${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
-    container: ${{ matrix.image }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Release binaries come from the oldest supported GIMP API and glibc.
-          - name: GIMP 3.0, Debian 13, x86_64
-            image: debian:trixie
-            runner: ubuntu-24.04
-            release: linux-x86_64
-          - name: GIMP 3.0, Debian 13, aarch64
-            image: debian:trixie
-            runner: ubuntu-24.04-arm
-            release: linux-aarch64
-          - name: GIMP 3.2, Debian testing, x86_64
-            image: debian:testing
-            runner: ubuntu-24.04
-            integration: true
-    steps:
-      - name: Install GIMP development files
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
-            ca-certificates gcc libc6-dev binutils meson ninja-build pkgconf \
-            libgimp-3.0-dev zip
-          if [ "${{ matrix.integration }}" = true ]; then
-            apt-get install -y --no-install-recommends gimp python3 python3-gi gir1.2-gimp-3.0
-          fi
-
-      - uses: actions/checkout@v7
-
-      - name: Build and run the unit tests
-        run: |
-          meson setup build --buildtype=release -Dplugin=enabled
-          meson compile -C build
-          meson test -C build --print-errorlogs
-          echo "Newest glibc symbol version used:"
-          objdump -T build/file-ilbm | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1
-
-      - name: Integration test with gimp-console
-        if: matrix.integration
-        run: python3 tests/run-gimp-tests.py --plugin build/file-ilbm --gimp-console "gimp-console-${GIMP_SERIES}"
-
-      - name: Package
-        if: matrix.release
-        run: |
-          mkdir -p dist/file-ilbm
-          install -m 755 build/file-ilbm dist/file-ilbm/file-ilbm
-          cp README.md COPYING dist/
-          cd dist && zip -r -X "../gimpilbm-${PKG_VERSION}-${{ matrix.release }}.zip" .
-
-      - name: Upload
-        if: matrix.release
-        uses: actions/upload-artifact@v7
-        with:
-          name: gimpilbm-${{ matrix.release }}
-          path: gimpilbm-${{ env.PKG_VERSION }}-${{ matrix.release }}.zip
-          if-no-files-found: error
-
-  flatpak:
-    name: Flatpak extension, ${{ matrix.arch }}
-    runs-on: ${{ matrix.runner }}
-    container:
-      # The GNOME SDK version must match "runtime-version" of
-      # https://github.com/flathub/org.gimp.GIMP/blob/master/org.gimp.GIMP.json
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
-      options: --privileged
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x86_64
-            runner: ubuntu-24.04
-          - arch: aarch64
-            runner: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
-        with:
-          manifest-path: build-aux/flatpak/org.gimp.GIMP.Plugin.ILBM.json
-          bundle: org.gimp.GIMP.Plugin.ILBM-${{ matrix.arch }}.flatpak
-          arch: ${{ matrix.arch }}
-          artifact-name: gimpilbm-flatpak-${{ matrix.arch }}
-
-  windows:
-    name: Windows ${{ matrix.arch }}, GIMP 3.2
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            runner: windows-2025
-            msystem: CLANG64
-          - arch: arm64
-            runner: windows-11-arm
-            msystem: CLANGARM64
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Cache the GIMP installer
-        uses: actions/cache@v6
-        with:
-          path: gimp-setup.exe
-          key: gimp-windows-${{ env.GIMP_VERSION }}-${{ env.GIMP_WINDOWS_SHA256 }}
-
-      - name: Download the GIMP installer
-        run: |
-          if (-not (Test-Path gimp-setup.exe)) {
-            curl.exe -fL --retry 3 -o gimp-setup.exe "https://download.gimp.org/gimp/v$env:GIMP_SERIES/windows/gimp-$env:GIMP_VERSION-setup.exe"
-            if ($LASTEXITCODE -ne 0) { throw "download failed" }
-          }
-          $hash = (Get-FileHash gimp-setup.exe -Algorithm SHA256).Hash
-          if ($hash -ne $env:GIMP_WINDOWS_SHA256) { throw "gimp-setup.exe: checksum $hash does not match" }
-
-      - name: Install GIMP with its SDK
-        run: |
-          # The installer defaults to a per-user install (PrivilegesRequired=lowest);
-          # the "full" type includes the development files.
-          $log = Join-Path $env:RUNNER_TEMP gimp-setup.log
-          $p = Start-Process -FilePath .\gimp-setup.exe -Wait -PassThru `
-                 -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TYPE=full', "/LOG=$log"
-          if ($p.ExitCode -ne 0) {
-            Get-Content $log -Tail 50
-            throw "GIMP installer failed with exit code $($p.ExitCode)"
-          }
-          $gimp = Get-ChildItem "$env:LOCALAPPDATA\Programs", $env:ProgramFiles -Directory -Filter 'GIMP 3*' -ErrorAction SilentlyContinue |
-                  Select-Object -First 1
-          if (-not $gimp) { throw "GIMP installation folder not found" }
-          Write-Host "GIMP is installed in $($gimp.FullName)"
-          # pkg-config cannot handle the space in "GIMP 3": reach the SDK through a junction.
-          New-Item -ItemType Junction -Path C:\gimp -Target $gimp.FullName | Out-Null
-          if (-not (Test-Path C:\gimp\lib\pkgconfig\gimp-3.0.pc)) { throw "GIMP SDK not installed (lib\pkgconfig\gimp-3.0.pc missing)" }
-          $console = "C:\gimp\bin\gimp-console-$env:GIMP_SERIES.exe"
-          if (-not (Test-Path $console)) {
-            $console = (Get-ChildItem C:\gimp\bin -Filter 'gimp-console*.exe' | Select-Object -First 1).FullName
-          }
-          if (-not $console) { throw "gimp-console not found in C:\gimp\bin" }
-          "GIMP_CONSOLE=$console" >> $env:GITHUB_ENV
-
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: ${{ matrix.msystem }}
-          pacboy: clang:p meson:p ninja:p pkgconf:p
-
-      - name: Build and run the unit tests
-        shell: msys2 {0}
-        run: |
-          meson setup build --buildtype=release -Dplugin=enabled -Dpkg_config_path=C:/gimp/lib/pkgconfig
-          meson compile -C build
-          meson test -C build --print-errorlogs
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.x'
-
-      - name: Integration test with gimp-console
-        run: python tests/run-gimp-tests.py --plugin build/file-ilbm.exe --gimp-console $env:GIMP_CONSOLE
-
-      - name: Package
-        run: |
-          New-Item -ItemType Directory -Force dist/file-ilbm | Out-Null
-          Copy-Item build/file-ilbm.exe dist/file-ilbm/
-          Copy-Item README.md, COPYING dist/
-          Compress-Archive -Path dist/* -DestinationPath "gimpilbm-$env:PKG_VERSION-windows-${{ matrix.arch }}.zip"
-
-      - name: Upload
-        uses: actions/upload-artifact@v7
-        with:
-          name: gimpilbm-windows-${{ matrix.arch }}
-          path: gimpilbm-${{ env.PKG_VERSION }}-windows-${{ matrix.arch }}.zip
-          if-no-files-found: error
-
-  macos:
-    name: macOS ${{ matrix.arch }}, GIMP 3.2
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            runner: macos-26
-          - arch: x86_64
-            runner: macos-15-intel
     env:
-      GIMP_APP: /Applications/GIMP.app
-      HOMEBREW_NO_AUTO_UPDATE: 1
-      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      PKG: dist/gimpilbm-v1.0.4-macos-universal.pkg
+      PLUGIN: input/file-ilbm/file-ilbm
     steps:
       - uses: actions/checkout@v7
-
-      - name: Cache the GIMP disk image
-        uses: actions/cache@v6
         with:
-          path: gimp.dmg
-          key: gimp-macos-${{ matrix.arch }}-${{ env.GIMP_VERSION }}
+          ref: 078340675d32eecebdef9250394de81723c018d2
+          persist-credentials: false
 
-      - name: Download the GIMP disk image
-        run: |
-          if [ "${{ matrix.arch }}" = arm64 ]; then sha=$GIMP_MACOS_ARM64_SHA256; else sha=$GIMP_MACOS_X86_64_SHA256; fi
-          if [ ! -f gimp.dmg ]; then
-            curl -fL --retry 3 -o gimp.dmg \
-              "https://download.gimp.org/gimp/v${GIMP_SERIES}/macos/gimp-${GIMP_VERSION}-${{ matrix.arch }}.dmg"
-          fi
-          echo "$sha  gimp.dmg" | shasum -a 256 -c -
-
-      - name: Install GIMP.app
-        run: |
-          mnt="$RUNNER_TEMP/gimp-dmg"
-          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mnt" gimp.dmg
-          sudo ditto "$mnt/GIMP.app" "$GIMP_APP"
-          hdiutil detach "$mnt"
-          test -f "$GIMP_APP/Contents/lib/pkgconfig/gimp-3.0.pc"
-          echo "GIMP.app LSMinimumSystemVersion: $(plutil -extract LSMinimumSystemVersion raw "$GIMP_APP/Contents/Info.plist")"
-
-      - name: Install build tools
-        run: brew install meson ninja pkgconf
-
-      - name: Build and run the unit tests
-        run: |
-          meson setup build --buildtype=release -Dplugin=enabled \
-            "-Dpkg_config_path=$GIMP_APP/Contents/lib/pkgconfig"
-          meson compile -C build
-          meson test -C build --print-errorlogs
-          otool -L build/file-ilbm
-          otool -l build/file-ilbm | grep -A 4 -E 'LC_BUILD_VERSION|LC_RPATH'
-
-      - name: Integration test with gimp-console
-        run: |
-          console="$GIMP_APP/Contents/MacOS/gimp-console-${GIMP_SERIES}"
-          if [ -x "$console" ]; then
-            python3 tests/run-gimp-tests.py --plugin build/file-ilbm --gimp-console "$console"
-          else
-            echo "::notice::GIMP.app has no $console; integration test skipped"
-          fi
-
-      - name: Smoke-test the home-directory installer
-        if: matrix.arch == 'x86_64'
-        run: |
-          version=$(sed -n "s/^ *version: '\(.*\)',$/\1/p" meson.build)
-          stem="$RUNNER_TEMP/gimpilbm-installer-smoke"
-          sh build-aux/macos/package.sh snapshot build/file-ilbm "$version" "$stem"
-          installer -pkg "$stem.pkg" -target CurrentUserHomeDirectory
-          for series in 3.0 3.2; do
-            plugin="$HOME/Library/Application Support/GIMP/$series/plug-ins/file-ilbm/file-ilbm"
-            test -x "$plugin"
-            codesign --verify --strict "$plugin"
-            unzip -p "$stem.zip" file-ilbm/file-ilbm | cmp "$plugin" -
-          done
-
-      - name: Upload the binary for the universal build
-        uses: actions/upload-artifact@v7
-        with:
-          name: macos-binary-${{ matrix.arch }}
-          path: build/file-ilbm
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Test release signing and notarization on Intel
-        if: matrix.arch == 'x86_64' && startsWith(github.ref, 'refs/tags/v')
-        env: &apple_signing
-          APPLE_DEVID_CERT_BASE64: ${{ secrets.APPLE_DEVID_CERT_BASE64 }}
-          APPLE_DEVID_CERT_P12_PASSWORD: ${{ secrets.APPLE_DEVID_CERT_P12_PASSWORD }}
-          APPLE_CODESIGN_IDENTITY: ${{ secrets.APPLE_CODESIGN_IDENTITY }}
+      - name: Verify the already published universal executable
+        env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_NOTARY_APPLE_ID: ${{ vars.APPLE_NOTARY_APPLE_ID || 'midwan@gmail.com' }}
-          APPLE_NOTARY_APP_PASSWORD: ${{ secrets.APPLE_NOTARY_APP_PASSWORD }}
+        run: |
+          : "${APPLE_TEAM_ID:?Missing APPLE_TEAM_ID}"
+          curl -fL --retry 3 -o universal.zip https://github.com/BlitterStudio/gimpilbm/releases/download/v1.0.4/gimpilbm-v1.0.4-macos-universal.zip
+          printf '%s\n' '9e113c6660f612c99715d8b7cd33a571dbbbe7e4f3e93cdbd1c14b8e24c110ad  universal.zip' | shasum -a 256 -c -
+          unzip -q universal.zip -d input
+          lipo "$PLUGIN" -verify_arch arm64
+          lipo "$PLUGIN" -verify_arch x86_64
+          requirement="anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists
+            and certificate leaf[field.1.2.840.113635.100.6.1.13] exists
+            and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\""
+          codesign --verify --strict --all-architectures -R "=$requirement" "$PLUGIN"
+
+      - name: Build and sign the home-domain installer
+        env:
           APPLE_INSTALLER_CERT_BASE64: ${{ secrets.APPLE_INSTALLER_CERT_BASE64 }}
           APPLE_INSTALLER_CERT_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_CERT_P12_PASSWORD }}
           APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
         run: |
-          version=$(sed -n "s/^ *version: '\(.*\)',$/\1/p" meson.build)
-          out="$RUNNER_TEMP/notary-smoke"
-          mkdir -p "$out"
-          sh build-aux/macos/package.sh release build/file-ilbm "$version" \
-            "$out/gimpilbm-${PKG_VERSION}-macos-x86_64"
-          unzip -q "$out/gimpilbm-${PKG_VERSION}-macos-x86_64.zip" -d "$out/check"
-          python3 tests/run-gimp-tests.py \
-            --plugin "$out/check/file-ilbm/file-ilbm" \
-            --gimp-console "$GIMP_APP/Contents/MacOS/gimp-console-${GIMP_SERIES}"
+          set -eu
+          : "${APPLE_INSTALLER_CERT_BASE64:?Missing APPLE_INSTALLER_CERT_BASE64}"
+          : "${APPLE_INSTALLER_CERT_P12_PASSWORD:?Missing APPLE_INSTALLER_CERT_P12_PASSWORD}"
+          : "${APPLE_INSTALLER_IDENTITY:?Missing APPLE_INSTALLER_IDENTITY}"
+          umask 077
+          work=$(mktemp -d)
+          keychain="$work/installer.keychain-db"
+          cleanup() {
+            security delete-keychain "$keychain" >/dev/null 2>&1 || :
+            rm -rf "$work"
+          }
+          trap cleanup EXIT
+          pw=$(openssl rand -hex 32)
+          security create-keychain -p "$pw" "$keychain"
+          security unlock-keychain -p "$pw" "$keychain"
+          printf '%s' "$APPLE_INSTALLER_CERT_BASE64" | base64 --decode > "$work/installer.p12"
+          security import "$work/installer.p12" -k "$keychain" -f pkcs12 \
+            -P "$APPLE_INSTALLER_CERT_P12_PASSWORD" -T /usr/bin/productsign -T /usr/bin/security
+          rm -f "$work/installer.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$pw" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain"
+          mkdir dist
+          sh build-aux/macos/make-pkg.sh "$PLUGIN" 1.0.4 "$work/unsigned.pkg"
+          productsign --sign "$APPLE_INSTALLER_IDENTITY" --timestamp "$work/unsigned.pkg" "$PKG"
+          pkgutil --check-signature "$PKG"
 
-      - name: Upload the signed Intel smoke-test archives
-        if: matrix.arch == 'x86_64' && startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@v7
+      - name: Notarize and staple the installer
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_NOTARY_APPLE_ID: ${{ vars.APPLE_NOTARY_APPLE_ID || 'midwan@gmail.com' }}
+          APPLE_NOTARY_APP_PASSWORD: ${{ secrets.APPLE_NOTARY_APP_PASSWORD }}
+        run: |
+          status="$RUNNER_TEMP/installer-notary.json"
+          if ! xcrun notarytool submit "$PKG" --wait --output-format json \
+            --apple-id "$APPLE_NOTARY_APPLE_ID" --password "$APPLE_NOTARY_APP_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" > "$status" || ! jq -e '.status == "Accepted"' "$status" >/dev/null; then
+            cat "$status" >&2
+            exit 1
+          fi
+          cat "$status"
+          xcrun stapler staple "$PKG"
+          xcrun stapler validate "$PKG"
+          spctl --assess --type install --verbose=4 "$PKG"
+
+      - name: Test installation into both GIMP profiles
+        run: |
+          installer -pkg "$PKG" -target CurrentUserHomeDirectory
+          for series in 3.0 3.2; do
+            installed="$HOME/Library/Application Support/GIMP/$series/plug-ins/file-ilbm/file-ilbm"
+            test -x "$installed"
+            cmp "$PLUGIN" "$installed"
+            printf 'GIMP %s: installed executable matches the published universal ZIP\n' "$series"
+          done
+          shasum -a 256 "$PKG"
+
+      - uses: actions/upload-artifact@v7
         with:
-          # Keep this out of the automatic universal release asset collection.
-          name: macos-notary-smoke-x86_64
-          path: |
-            ${{ runner.temp }}/notary-smoke/*.zip
-            ${{ runner.temp }}/notary-smoke/*.pkg
+          name: gimpilbm-v1.0.4-signed-installer
+          path: dist/gimpilbm-v1.0.4-macos-universal.pkg
           if-no-files-found: error
           retention-days: 7
-
-  macos-universal:
-    name: macOS universal binary and installer
-    needs: macos
-    # Packaging a fat binary does not require another Apple Silicon runner.
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: macos-binary-*
-          path: binaries
-
-      - name: Merge the two tested Mach-O slices
-        run: |
-          lipo -create -output file-ilbm \
-            binaries/macos-binary-arm64/file-ilbm binaries/macos-binary-x86_64/file-ilbm
-          # Some Xcode lipo versions accept only one architecture per check.
-          lipo file-ilbm -verify_arch arm64
-          lipo file-ilbm -verify_arch x86_64
-
-      - name: Create a clean archive directory
-        id: output
-        run: |
-          dir=$(mktemp -d "$RUNNER_TEMP/gimpilbm.XXXXXXXX")
-          echo "dir=$dir" >> "$GITHUB_OUTPUT"
-          echo "MACOS_OUTPUT=$dir" >> "$GITHUB_ENV"
-
-      - name: Sign and notarize the tagged release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env: *apple_signing
-        run: |
-          version=$(sed -n "s/^ *version: '\(.*\)',$/\1/p" meson.build)
-          sh build-aux/macos/package.sh release file-ilbm "$version" "$MACOS_OUTPUT/gimpilbm-${PKG_VERSION}-macos-universal"
-
-      - name: Package the ad-hoc snapshot
-        if: "!startsWith(github.ref, 'refs/tags/v')"
-        run: |
-          version=$(sed -n "s/^ *version: '\(.*\)',$/\1/p" meson.build)
-          sh build-aux/macos/package.sh snapshot file-ilbm "$version" "$MACOS_OUTPUT/gimpilbm-${PKG_VERSION}-macos-universal"
-
-      - name: Upload
-        uses: actions/upload-artifact@v7
-        with:
-          name: gimpilbm-macos-universal
-          path: |
-            ${{ steps.output.outputs.dir }}/gimpilbm-${{ env.PKG_VERSION }}-macos-universal.zip
-            ${{ steps.output.outputs.dir }}/gimpilbm-${{ env.PKG_VERSION }}-macos-universal.pkg
-          if-no-files-found: error
-
-  release:
-    name: Draft GitHub release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [codec, linux, flatpak, windows, macos-universal]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: gimpilbm-*
-          path: dist
-          merge-multiple: true
-
-      - name: Create or update the draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          ls -l dist
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --draft \
-              --title "gimpilbm ${TAG#v}" --generate-notes
-          fi
