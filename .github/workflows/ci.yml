@@ -403,7 +403,9 @@ jobs:
         run: |
           lipo -create -output file-ilbm \
             binaries/macos-binary-arm64/file-ilbm binaries/macos-binary-x86_64/file-ilbm
-          lipo file-ilbm -verify_arch arm64 x86_64
+          # Some Xcode lipo versions accept only one architecture per check.
+          lipo file-ilbm -verify_arch arm64
+          lipo file-ilbm -verify_arch x86_64
 
       - name: Create a clean archive directory
         id: output
