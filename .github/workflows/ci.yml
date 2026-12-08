@@ -326,6 +326,20 @@ jobs:
             echo "::notice::GIMP.app has no $console; integration test skipped"
           fi
 
+      - name: Smoke-test the home-directory installer
+        if: matrix.arch == 'x86_64'
+        run: |
+          version=$(sed -n "s/^ *version: '\(.*\)',$/\1/p" meson.build)
+          stem="$RUNNER_TEMP/gimpilbm-installer-smoke"
+          sh build-aux/macos/package.sh snapshot build/file-ilbm "$version" "$stem"
+          installer -pkg "$stem.pkg" -target CurrentUserHomeDirectory
+          for series in 3.0 3.2; do
+            plugin="$HOME/Library/Application Support/GIMP/$series/plug-ins/file-ilbm/file-ilbm"
+            test -x "$plugin"
+            codesign --verify --strict "$plugin"
+            unzip -p "$stem.zip" file-ilbm/file-ilbm | cmp "$plugin" -
+          done
+
       - name: Upload the binary for the universal build
         uses: actions/upload-artifact@v7
         with:
@@ -337,39 +351,61 @@ jobs:
   macos-universal:
     name: macOS universal binary and installer
     needs: macos
-    runs-on: macos-15
-    timeout-minutes: 15
+    # Packaging a fat binary does not require another Apple Silicon runner.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/download-artifact@v8
         with:
           pattern: macos-binary-*
           path: binaries
 
-      - name: Merge, sign ad hoc and package
+      - name: Merge the two tested Mach-O slices
         run: |
           lipo -create -output file-ilbm \
             binaries/macos-binary-arm64/file-ilbm binaries/macos-binary-x86_64/file-ilbm
-          lipo -info file-ilbm
-          # Ad-hoc signature only: a Developer ID signature and notarization
-          # need a paid Apple developer account.
-          codesign --force --sign - file-ilbm
-          codesign --verify --verbose file-ilbm
-          mkdir -p dist/file-ilbm
-          install -m 755 file-ilbm dist/file-ilbm/file-ilbm
-          cp README.md COPYING dist/
-          (cd dist && zip -r -X "../gimpilbm-${PKG_VERSION}-macos-universal.zip" .)
+          lipo file-ilbm -verify_arch arm64 x86_64
+
+      - name: Create a clean archive directory
+        id: output
+        run: |
+          dir=$(mktemp -d "$RUNNER_TEMP/gimpilbm.XXXXXXXX")
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          echo "MACOS_OUTPUT=$dir" >> "$GITHUB_ENV"
+
+      - name: Sign and notarize the tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          APPLE_DEVID_CERT_BASE64: ${{ secrets.APPLE_DEVID_CERT_BASE64 }}
+          APPLE_DEVID_CERT_P12_PASSWORD: ${{ secrets.APPLE_DEVID_CERT_P12_PASSWORD }}
+          APPLE_CODESIGN_IDENTITY: ${{ secrets.APPLE_CODESIGN_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_NOTARY_APPLE_ID: ${{ vars.APPLE_NOTARY_APPLE_ID || 'midwan@gmail.com' }}
+          APPLE_NOTARY_APP_PASSWORD: ${{ secrets.APPLE_NOTARY_APP_PASSWORD }}
+          APPLE_INSTALLER_CERT_BASE64: ${{ secrets.APPLE_INSTALLER_CERT_BASE64 }}
+          APPLE_INSTALLER_CERT_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_CERT_P12_PASSWORD }}
+          APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
+        run: |
           version=$(sed -n "s/^ *version: '\(.*\)',$/\1/p" meson.build)
-          sh build-aux/macos/make-pkg.sh file-ilbm "$version" "gimpilbm-${PKG_VERSION}-macos-universal.pkg"
+          sh build-aux/macos/package.sh release file-ilbm "$version" "$MACOS_OUTPUT/gimpilbm-${PKG_VERSION}-macos-universal"
+
+      - name: Package the ad-hoc snapshot
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        run: |
+          version=$(sed -n "s/^ *version: '\(.*\)',$/\1/p" meson.build)
+          sh build-aux/macos/package.sh snapshot file-ilbm "$version" "$MACOS_OUTPUT/gimpilbm-${PKG_VERSION}-macos-universal"
 
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
           name: gimpilbm-macos-universal
           path: |
-            gimpilbm-${{ env.PKG_VERSION }}-macos-universal.zip
-            gimpilbm-${{ env.PKG_VERSION }}-macos-universal.pkg
+            ${{ steps.output.outputs.dir }}/gimpilbm-${{ env.PKG_VERSION }}-macos-universal.zip
+            ${{ steps.output.outputs.dir }}/gimpilbm-${{ env.PKG_VERSION }}-macos-universal.pkg
           if-no-files-found: error
 
   release:

@@ -136,19 +136,11 @@ Use `gimpilbm-<version>-macos-universal.zip`, which runs on Apple Silicon
 and Intel Macs with macOS 11 or later, and copy the `file-ilbm` folder to
 `~/Library/Application Support/GIMP/3.2/plug-ins/`.
 
-The binary carries only an ad-hoc signature, not a Developer ID signature,
-and is not notarized. macOS blocks quarantined files from such sources, so
-remove the quarantine attribute after copying:
-
-```sh
-xattr -dr com.apple.quarantine ~/Library/Application\ Support/GIMP/3.2/plug-ins/file-ilbm
-```
-
-The release also has `gimpilbm-<version>-macos-universal.pkg`, an installer
-that copies the plug-in into every `GIMP/3.x` folder of the current user
-(or into `GIMP/3.2` if there is none yet). It is not signed either: after
-macOS refuses to open it, allow it with **Open Anyway** under **System
-Settings > Privacy & Security** and open it again.
+If the release includes `gimpilbm-<version>-macos-universal.pkg`, you can use
+that instead. It installs into the current user's GIMP 3.0 and 3.2 plug-in
+folders, without requiring administrator access. The signed installer has
+Apple's notarization ticket attached. The ZIP contains the same notarized
+executable, but macOS may need an internet connection to check its ticket.
 
 ## Building from source
 
@@ -241,10 +233,23 @@ lipo -create -output file-ilbm build-arm64/file-ilbm build-x86_64/file-ilbm
 codesign --force --sign - file-ilbm
 ```
 
-`build-aux/macos/make-pkg.sh` makes the installer package. Signing with a
-Developer ID (`codesign --options runtime`, `productbuild --sign`) and
-notarization (`xcrun notarytool`) need a paid Apple developer account; see
-GIMP's [macOS plug-in publishing guide].
+`build-aux/macos/package.sh snapshot` builds an ad-hoc ZIP and an unsigned
+test installer without credentials. CI uses Developer ID signing and Apple
+notarization only for `v*` tags. It fails the macOS release build if the
+Application credentials are missing or Apple doesn't accept the submission.
+
+Release signing uses `APPLE_DEVID_CERT_BASE64`, `APPLE_DEVID_CERT_P12_PASSWORD`,
+`APPLE_CODESIGN_IDENTITY`, `APPLE_TEAM_ID`, and `APPLE_NOTARY_APP_PASSWORD` from
+GitHub Actions secrets. Set the repository variable `APPLE_NOTARY_APPLE_ID`
+if the notary account differs from BlitterStudio's.
+
+To publish a signed `.pkg` alongside the ZIP, also grant the repository
+access to `APPLE_INSTALLER_CERT_BASE64`, `APPLE_INSTALLER_CERT_P12_PASSWORD`
+and `APPLE_INSTALLER_IDENTITY`. These must describe a Developer ID Installer
+identity, not the Application identity. With none of these three secrets
+configured, CI publishes only the notarized ZIP. A partial set fails the
+build rather than producing an unsigned installer. See GIMP's [macOS plug-in
+publishing guide][macOS plug-in publishing guide].
 
 ### Flatpak
 
@@ -458,7 +463,7 @@ GNU General Public License version 2; see `COPYING`. Authors are listed in
 [Homebrew]: https://brew.sh/
 [GIMP SDK]: https://developer.gimp.org/resource/sdk/
 [macOS plug-in publishing guide]: https://developer.gimp.org/resource/distributing-plug-ins/macos-plugin-publishing/
-[releases page]: https://github.com/midwan/gimpilbm/releases
+[releases page]: https://github.com/BlitterStudio/gimpilbm/releases
 [unwind/gimpilbm#4]: https://github.com/unwind/gimpilbm/issues/4
 [unwind/gimpilbm#6]: https://github.com/unwind/gimpilbm/issues/6
 [unwind/gimpilbm#7]: https://github.com/unwind/gimpilbm/issues/7

@@ -6,7 +6,7 @@
   <choices-outline>
     <line choice="plug-in"/>
   </choices-outline>
-  <choice id="plug-in" visible="false" customLocation="/tmp/gimp_plugin">
+  <choice id="plug-in" visible="false">
     <pkg-ref id="io.github.midwan.gimpilbm.pkg" version="@VERSION@" onConclusion="none">temp_plugin.pkg</pkg-ref>
   </choice>
 </installer-gui-script>
