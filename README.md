@@ -315,7 +315,7 @@ run.
 The GitHub Actions workflow in `.github/workflows/ci.yml` runs all of this
 on Linux, Windows and macOS and builds the release archives.
 
-## Changes in 1.0.3
+## Changes in 1.0.4
 
 - macOS release downloads are signed with Developer ID and notarized by Apple.
 - The macOS installer, when available, installs into the current user's

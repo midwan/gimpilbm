@@ -43,10 +43,22 @@ work=$(mktemp -d)
 keychain=
 cleanup ()
 {
+  rc=$?
   if [ -n "$keychain" ]; then
+    set --
+    # security prints one double-quoted path per line. Keep spaces in paths.
+    while IFS= read -r entry; do
+      case $entry in
+        *\"*\") entry=${entry#*\"}; set -- "$@" "${entry%\"}" ;;
+      esac
+    done <<EOF
+$user_keychains
+EOF
+    security list-keychains -d user -s "$@" >&2 || rc=1
     security delete-keychain "$keychain" >&2 || :
   fi
   rm -rf "$work"
+  exit "$rc"
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
@@ -59,6 +71,7 @@ chmod 644 "$work/dist/README.md" "$work/dist/COPYING"
 chmod 755 "$work/dist/file-ilbm"
 
 if [ "$mode" = release ]; then
+  user_keychains=$(security list-keychains -d user)
   keychain="$work/release.keychain-db"
   keychain_password=$(openssl rand -hex 32)
   security create-keychain -p "$keychain_password" "$keychain"
@@ -76,7 +89,9 @@ if [ "$mode" = release ]; then
     echo 'Could not set signing access on the temporary keychain.' >&2
     exit 1
   fi
-  codesign --force --keychain "$keychain" --sign "$APPLE_CODESIGN_IDENTITY" \
+  # On hosted Intel macOS, --keychain alone cannot resolve the imported identity.
+  security list-keychains -d user -s "$keychain"
+  codesign --force --sign "$APPLE_CODESIGN_IDENTITY" \
     --options runtime --timestamp --entitlements "$here/file-ilbm.entitlements" "$plugin"
   # Verify the signing certificate on every slice, regardless of the identity selector.
   # Apple Developer ID CA and Developer ID Application certificate extensions.
@@ -94,7 +109,7 @@ submission="$work/plugin.zip"
 if [ "$make_installer" = 1 ]; then
   sh "$here/make-pkg.sh" "$plugin" "$version" "$work/unsigned.pkg"
   if [ "$mode" = release ]; then
-    productsign --sign "$APPLE_INSTALLER_IDENTITY" --keychain "$keychain" --timestamp \
+    productsign --sign "$APPLE_INSTALLER_IDENTITY" --timestamp \
       "$work/unsigned.pkg" "$work/plugin.pkg"
     pkgutil --check-signature "$work/plugin.pkg"
     # Apple issues tickets for the installer and the identical binary in its payload.
