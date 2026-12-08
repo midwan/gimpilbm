@@ -1,0 +1,84 @@
+name: macOS signing diagnostics
+
+on:
+  push:
+    branches: [macos-signing-diagnostics]
+    paths: [.github/workflows/macos-signing-diagnostics.yml]
+
+permissions:
+  actions: read
+
+jobs:
+  keychain:
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48075082838
+          name: macos-binary-x86_64
+      - name: Compare keychain and identity resolution
+        env:
+          P12: ${{ secrets.APPLE_DEVID_CERT_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_DEVID_CERT_P12_PASSWORD }}
+          SELECTOR: ${{ secrets.APPLE_CODESIGN_IDENTITY }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d)
+          keychain="$work/diagnostics.keychain-db"
+          cleanup() {
+            security delete-keychain "$keychain" >/dev/null 2>&1 || :
+            rm -rf "$work"
+          }
+          trap cleanup EXIT
+          pw=$(openssl rand -hex 32)
+          security create-keychain -p "$pw" "$keychain"
+          security unlock-keychain -p "$pw" "$keychain"
+          printf '%s' "$P12" | base64 --decode > "$work/application.p12"
+          security import "$work/application.p12" -k "$keychain" -f pkcs12 \
+            -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$work/application.p12"
+          echo 'PKCS#12 import completed.'
+          security set-key-partition-list -S apple-tool:,apple: -k "$pw" "$keychain" >/dev/null
+          echo 'Partition update completed.'
+          requirement="anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists
+            and certificate leaf[field.1.2.840.113635.100.6.1.13] exists
+            and certificate leaf[subject.OU] = \"$TEAM\""
+          attempt() {
+            local label=$1
+            shift
+            install -m 755 file-ilbm "$work/plugin"
+            if codesign --force --options runtime --timestamp "$@" "$work/plugin" > "$work/sign.log" 2>&1; then
+              if codesign --verify --strict --all-architectures -R "=$requirement" "$work/plugin" > "$work/verify.log" 2>&1; then
+                printf '%s: signed with the expected Developer ID certificate\n' "$label"
+                return 0
+              fi
+              printf '%s: signed, but failed the Developer ID requirement\n' "$label"
+            elif grep -Fq 'The specified item could not be found in the keychain' "$work/sign.log"; then
+              printf '%s: keychain item not found\n' "$label"
+            else
+              printf '%s: codesign failed\n' "$label"
+            fi
+            return 1
+          }
+          if [[ $SELECTOR =~ ^[[:xdigit:]]{40}$ ]]; then
+            echo 'Configured selector is a fingerprint.'
+          else
+            echo 'Configured selector is not a fingerprint.'
+          fi
+          ids=$(security find-identity -v -p codesigning "$keychain")
+          fingerprint=$(awk '/"Developer ID Application: / { print $2 }' <<< "$ids")
+          if [[ $fingerprint =~ ^[[:xdigit:]]{40}$ ]]; then
+            echo 'The keychain has exactly one valid Developer ID Application identity.'
+          else
+            echo 'The keychain does not have exactly one valid Developer ID Application identity.'
+            exit 1
+          fi
+          attempt configured-explicit --keychain "$keychain" --sign "$SELECTOR" || :
+          attempt fingerprint-explicit --keychain "$keychain" --sign "$fingerprint" || :
+          security list-keychains -d user -s "$keychain"
+          attempt configured-search-list --sign "$SELECTOR" || :
+          attempt fingerprint-search-list --sign "$fingerprint"
