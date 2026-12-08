@@ -155,9 +155,10 @@ const char *ilbm_status_string        (IlbmStatus       status);
  * Decodes the first image in an IFF file held in memory.
  *
  * Accepts FORM ILBM, PBM, ACBM, RGBN and RGB8 at the top level, or the first
- * such FORM nested inside FORM ANIM, CAT or LIST. On success *image owns the
- * pixels; on failure *image is left cleared and, if error is not NULL, a
- * human-readable reason is written into it.
+ * such FORM nested inside FORM ANIM, CAT or LIST. BMHD, CMAP, CAMG, DPI and
+ * DEST chunks the FORM lacks are taken from the PROPs of its LISTs. On
+ * success *image owns the pixels; on failure *image is left cleared and, if
+ * error is not NULL, a human-readable reason is written into it.
  *
  * Indexed sources (up to 8 planes, EHB, PBM, ACBM) give ILBM_COLOR_INDEXED;
  * HAM and true-color sources give ILBM_COLOR_RGB.

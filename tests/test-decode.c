@@ -1472,6 +1472,55 @@ test_containers (void)
   ilbm_image_clear (&image);
   buf_free (&b);
 
+  /* LIST whose PROP supplies BMHD and CMAP; the FORM has only a BODY.
+   * A PROP for another FORM type is ignored, an inner LIST's PROP wins. */
+  {
+    static const uint8_t body[]  = { 0xA5, 0x00, 0x5A, 0x00 };
+    static const uint8_t bmhd[]  = { 0, 8, 0, 2, 0, 0, 0, 0, 1, 0, 0, 0,
+                                     0, 0, 10, 11, 0, 8, 0, 2 };
+    static const uint8_t outer_cmap[] = { 0xFF, 0x01, 0x01, 0x01, 0xFF, 0x01 };
+    static const uint8_t inner_cmap[] = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 };
+    Spec                 s = spec_init (ILBM_ID_ILBM, 8, 2, 1);
+    size_t               prop;
+    size_t               list;
+
+    s.no_bmhd   = 1;
+    s.body      = body;
+    s.body_size = sizeof body;
+
+    outer = group_begin (&b, ILBM_ID_LIST, ILBM_ID_ILBM);
+    prop  = group_begin (&b, ILBM_ID_PROP, ILBM_ID_PBM);
+    chunk (&b, ILBM_ID_CMAP, "\x00\x00\x00\x00\x00\x00", 6);
+    chunk_end (&b, prop);
+    prop = group_begin (&b, ILBM_ID_PROP, ILBM_ID_ILBM);
+    chunk (&b, ILBM_ID_BMHD, bmhd, sizeof bmhd);
+    chunk (&b, ILBM_ID_CMAP, outer_cmap, sizeof outer_cmap);
+    chunk_end (&b, prop);
+    build_form (&b, &s);
+    chunk_end (&b, outer);
+    check_small (__LINE__, decode (&b, &image), &image, 0);
+    CHECK_BYTES (image.palette, outer_cmap, sizeof outer_cmap);
+    ilbm_image_clear (&image);
+    buf_free (&b);
+
+    outer = group_begin (&b, ILBM_ID_LIST, ILBM_ID_ILBM);
+    prop  = group_begin (&b, ILBM_ID_PROP, ILBM_ID_ILBM);
+    chunk (&b, ILBM_ID_BMHD, bmhd, sizeof bmhd);
+    chunk (&b, ILBM_ID_CMAP, outer_cmap, sizeof outer_cmap);
+    chunk_end (&b, prop);
+    list = group_begin (&b, ILBM_ID_LIST, ILBM_ID_ILBM);
+    prop = group_begin (&b, ILBM_ID_PROP, ILBM_ID_ILBM);
+    chunk (&b, ILBM_ID_CMAP, inner_cmap, sizeof inner_cmap);
+    chunk_end (&b, prop);
+    build_form (&b, &s);
+    chunk_end (&b, list);
+    chunk_end (&b, outer);
+    check_small (__LINE__, decode (&b, &image), &image, 0);
+    CHECK_BYTES (image.palette, inner_cmap, sizeof inner_cmap);
+    ilbm_image_clear (&image);
+    buf_free (&b);
+  }
+
   /* CAT holding a FORM ANIM followed by another image. */
   outer = group_begin (&b, ILBM_ID_CAT, ILBM_MAKE_ID (' ', ' ', ' ', ' '));
   inner = group_begin (&b, ILBM_ID_FORM, ILBM_ID_ANIM);

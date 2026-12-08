@@ -24,7 +24,8 @@ It works with GIMP 3.0 and 3.2 on Linux (including the Flatpak), Windows
 - Uncompressed and ByteRun1 data, and the column-wise compression (VDAT)
   that Atari ST DeluxePaint writes.
 - Files with an ANIM, CAT or LIST around the images: the first image is
-  opened and a message says that the rest was skipped.
+  opened and a message says that the rest was skipped. Properties shared
+  through the PROP chunks of a LIST apply to that image.
 - Palettes that only use 12-bit colors (`0xR0G0B0`) are expanded to full
   brightness, as the Amiga displays them, unless the BMHD's CMAPOK flag says
   the palette holds 8-bit values. Exported files set that flag, so their

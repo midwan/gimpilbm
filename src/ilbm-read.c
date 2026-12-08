@@ -80,11 +80,28 @@ chunk_take_first (Chunk         *chunk,
 
 /**** Finding the image FORM ****/
 
+/* PROP chunks of the enclosing LISTs, outermost first. */
+#define MAX_PROPS 16
+
+typedef struct
+{
+  uint32_t       type;
+  const uint8_t *data;      /* Contents after the PROP type. */
+  size_t         size;
+} Prop;
+
+typedef struct
+{
+  Prop prop[MAX_PROPS];
+  int  count;
+} Props;
+
 typedef struct
 {
   uint32_t       form_type;
   const uint8_t *form;      /* Contents after the FORM type. */
   size_t         form_size;
+  Props          props;     /* Properties in scope of the FORM. */
   int            found;
   int            extra;
 } Search;
@@ -101,12 +118,15 @@ search_chunks (const uint8_t *data,
                size_t         size,
                int            depth,
                int            in_anim,
+               int            in_list,
+               const Props   *outer,
                Search        *s)
 {
   ChunkIter      it;
   uint32_t       id;
   const uint8_t *body;
   size_t         len;
+  Props          scope = *outer;
 
   chunk_iter_init (&it, data, size);
   while (! s->extra && chunk_next (&it, &id, &body, &len))
@@ -137,16 +157,25 @@ search_chunks (const uint8_t *data,
                   s->form_type = type;
                   s->form      = body + 4;
                   s->form_size = len - 4;
+                  s->props     = scope;
                 }
             }
           else if (type == ILBM_ID_ANIM && depth < MAX_DEPTH)
             {
-              search_chunks (body + 4, len - 4, depth + 1, 1, s);
+              search_chunks (body + 4, len - 4, depth + 1, 1, 0, &scope, s);
             }
+        }
+      else if (id == ILBM_ID_PROP && in_list && ! s->found && scope.count < MAX_PROPS)
+        {
+          scope.prop[scope.count].type = type;
+          scope.prop[scope.count].data = body + 4;
+          scope.prop[scope.count].size = len - 4;
+          scope.count++;
         }
       else if ((id == ILBM_ID_LIST || id == ILBM_ID_CAT) && depth < MAX_DEPTH)
         {
-          search_chunks (body + 4, len - 4, depth + 1, 0, s);
+          search_chunks (body + 4, len - 4, depth + 1, 0, id == ILBM_ID_LIST,
+                         &scope, s);
         }
     }
 }
@@ -1135,6 +1164,28 @@ decode_form (const Search *s,
         return ilbm_fail (error, error_size, ILBM_ERROR_NOMEM, "Out of memory");
     }
 
+  /* Properties the FORM lacks come from the PROPs of its LISTs; the
+   * innermost and latest PROP wins. */
+  for (int p = s->props.count - 1; p >= 0; p--)
+    {
+      if (s->props.prop[p].type != s->form_type)
+        continue;
+      chunk_iter_init (&it, s->props.prop[p].data, s->props.prop[p].size);
+      while (chunk_next (&it, &id, &data, &len))
+        {
+          if (id == ILBM_ID_BMHD)
+            chunk_take_first (&form.bmhd, data, len);
+          else if (id == ILBM_ID_CMAP)
+            chunk_take_first (&form.cmap, data, len);
+          else if (id == ILBM_ID_CAMG)
+            chunk_take_first (&form.camg, data, len);
+          else if (id == ILBM_ID_DPI)
+            chunk_take_first (&form.dpi, data, len);
+          else if (id == ILBM_ID_DEST)
+            chunk_take_first (&form.dest, data, len);
+        }
+    }
+
   if (! form.bmhd.present)
     return ilbm_fail (error, error_size, ILBM_ERROR_CORRUPT, "Missing BMHD chunk");
   if (form.bmhd.size < 20)
@@ -1248,7 +1299,11 @@ ilbm_decode (const uint8_t *data,
   top = top > size - 8 ? size : top + 8;
 
   memset (&s, 0, sizeof s);
-  search_chunks (data, top, 0, 0, &s);
+  {
+    const Props none = { 0 };
+
+    search_chunks (data, top, 0, 0, 0, &none, &s);
+  }
   if (! s.found)
     return ilbm_fail (error, error_size, ILBM_ERROR_FORMAT,
                       "No ILBM, PBM, ACBM, RGBN or RGB8 image found");
