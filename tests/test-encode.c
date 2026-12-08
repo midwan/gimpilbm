@@ -1359,8 +1359,6 @@ test_ham (void)
           for (unsigned i = 0; c && i < c->size; i++)
             CHECK_EQ (c->data[i] % 0x11, 0);
         }
-      else
-        CHECK (!ilbm_palette_is_12bit (find_chunk (&p, ILBM_ID_CMAP)->data, 64));
       parsed_free (&p);
       ilbm_image_clear (&image);
     }

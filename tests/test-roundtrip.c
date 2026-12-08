@@ -582,6 +582,24 @@ test_ham_exact (void)
       ilbm_image_clear (&in);
       ilbm_image_clear (&out);
     }
+
+  /* A HAM8 base palette whose values are all multiples of 16 is written
+   * as it is, not widened like a 12-bit palette. */
+  {
+    IlbmImage         in, out;
+    IlbmEncodeOptions options;
+
+    image_alloc (&in, 1, 1, ILBM_COLOR_RGB, 0);
+    memset (in.pixels, 240, 3);
+    ilbm_encode_options_init (&options);
+    options.format = ILBM_FORMAT_HAM8;
+    ilbm_image_init (&out);
+    if (encode_decode (&in, &options, &out, "HAM8 multiples of 16"))
+      CHECK (out.pixels[0] == 240 && out.pixels[1] == 240 && out.pixels[2] == 240,
+             "HAM8 multiples of 16: %u,%u,%u", out.pixels[0], out.pixels[1], out.pixels[2]);
+    ilbm_image_clear (&in);
+    ilbm_image_clear (&out);
+  }
 }
 
 /* A smooth gradient needs many more colors than the base palette has. */

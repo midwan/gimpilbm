@@ -293,9 +293,6 @@ ilbm_ham_choose_palette (const IlbmImage *image,
     }
   free (entries);
 
-  if (bits == 6 && ilbm_palette_is_12bit (palette, colors))
-    ilbm_palette_expand_12bit (palette, colors);
-
   return ILBM_OK;
 }
 
