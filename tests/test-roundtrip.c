@@ -709,6 +709,57 @@ test_metadata (void)
   ilbm_image_clear (&out);
 }
 
+/* PBM has no mask plane; with the default mask setting, transparent pixels
+ * must get an index that no opaque pixel uses. */
+static void
+test_pbm_mask_fallback (void)
+{
+  IlbmImage         in, out;
+  IlbmEncodeOptions options;
+
+  image_alloc (&in, 2, 1, ILBM_COLOR_INDEXED, 1);
+  random_palette (&in, 2);
+  in.pixels[0] = 0;   /* opaque index 0 */
+  in.pixels[1] = 255;
+  in.pixels[2] = 1;   /* transparent */
+  in.pixels[3] = 0;
+
+  ilbm_encode_options_init (&options);
+  options.format = ILBM_FORMAT_PBM;
+  ilbm_image_init (&out);
+  if (encode_decode (&in, &options, &out, "PBM mask fallback"))
+    {
+      CHECK (out.has_alpha && out.masking == ILBM_MASKING_TRANSPARENT_COLOR &&
+             out.transparent_color == 1,
+             "PBM mask fallback: alpha %d masking %u colour %u",
+             out.has_alpha, out.masking, out.transparent_color);
+      CHECK (out.has_alpha && out.pixels[0] == 0 && out.pixels[1] == 255 &&
+             out.pixels[3] == 0,
+             "PBM mask fallback: opaque pixel lost");
+    }
+  ilbm_image_clear (&in);
+  ilbm_image_clear (&out);
+
+  /* All 256 indices used by opaque pixels: nothing left to mark. */
+  {
+    uint8_t   *data = NULL;
+    size_t     size = 0;
+    IlbmStatus status;
+
+    image_alloc (&in, 257, 1, ILBM_COLOR_INDEXED, 1);
+    random_palette (&in, 256);
+    for (unsigned i = 0; i < 257; i++)
+      {
+        in.pixels[i * 2]     = (uint8_t) i;
+        in.pixels[i * 2 + 1] = i == 256 ? 0 : 255;
+      }
+    status = ilbm_encode (&in, &options, &data, &size, NULL, 0);
+    CHECK (status == ILBM_ERROR_ARGUMENT, "PBM, 256 opaque colours: status %d", status);
+    free (data);
+    ilbm_image_clear (&in);
+  }
+}
+
 int
 main (void)
 {
@@ -720,6 +771,7 @@ main (void)
   test_ehb ();
   test_rgb24 ();
   test_pbm ();
+  test_pbm_mask_fallback ();
   test_rgbn_rgb8 ();
   test_ham_exact ();
   test_ham_gradient ();

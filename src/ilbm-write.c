@@ -351,6 +351,35 @@ detect_ehb (const uint8_t *palette,
   return 0;
 }
 
+/*
+ * The index that transparent pixels of a PBM get when a mask plane was asked
+ * for: `preferred` if no opaque pixel uses it, else the first palette entry
+ * no opaque pixel uses, else the first entry past the palette. Returns -1
+ * when opaque pixels use all 256 indices.
+ */
+static int
+free_transparent_index (const IlbmImage *image,
+                        uint8_t          threshold,
+                        unsigned         preferred)
+{
+  const size_t n = (size_t) image->width * image->height;
+  uint8_t      used[256] = { 0 };
+
+  for (size_t i = 0; i < n; i++)
+    {
+      if (image->pixels[i * 2 + 1] >= threshold)
+        used[image->pixels[i * 2]] = 1;
+    }
+  if (! used[preferred])
+    return (int) preferred;
+  for (unsigned i = 0; i < 256; i++)
+    {
+      if (! used[i])
+        return (int) i;
+    }
+  return -1;
+}
+
 static IlbmStatus
 make_plan (const IlbmImage         *image,
            const IlbmEncodeOptions *options,
@@ -361,6 +390,7 @@ make_plan (const IlbmImage         *image,
   const int indexed      = image->color == ILBM_COLOR_INDEXED;
   IlbmFormat format      = options->format;
   IlbmMask   mask        = options->mask;
+  unsigned   transparent = options->transparent_index;
   int        has_palette = format == ILBM_FORMAT_PBM ||
                            (format == ILBM_FORMAT_AUTO && indexed);
 
@@ -370,9 +400,25 @@ make_plan (const IlbmImage         *image,
     return ilbm_fail (error, error_size, ILBM_ERROR_ARGUMENT,
                       "PBM needs an indexed image");
 
-  /* PBM has no mask plane: its alpha becomes a transparent color. */
+  /* PBM has no mask plane: its alpha becomes a transparent color, on an
+   * index that no opaque pixel uses. */
   if (mask == ILBM_MASK_PLANE && format == ILBM_FORMAT_PBM)
-    mask = image->has_alpha ? ILBM_MASK_COLOR : ILBM_MASK_NONE;
+    {
+      mask = image->has_alpha ? ILBM_MASK_COLOR : ILBM_MASK_NONE;
+      if (image->has_alpha)
+        {
+          const int index = free_transparent_index (image,
+                                                    options->alpha_threshold,
+                                                    transparent);
+
+          if (index < 0)
+            return ilbm_fail (error, error_size, ILBM_ERROR_ARGUMENT,
+                              "PBM has no mask plane, and all 256 colors are "
+                              "used by opaque pixels, so none is free to mark "
+                              "transparency");
+          transparent = (unsigned) index;
+        }
+    }
   else if (mask == ILBM_MASK_COLOR && !has_palette)
     mask = ILBM_MASK_PLANE;
 
@@ -386,10 +432,10 @@ make_plan (const IlbmImage         *image,
       if (plan->color_key)
         {
           /* Pad with black up to the transparent index. */
-          if (options->transparent_index >= plan->cmap_size)
-            plan->cmap_size = options->transparent_index + 1;
+          if (transparent >= plan->cmap_size)
+            plan->cmap_size = transparent + 1;
           plan->masking     = ILBM_MASKING_TRANSPARENT_COLOR;
-          plan->transparent = options->transparent_index;
+          plan->transparent = transparent;
         }
     }
 
@@ -529,7 +575,7 @@ write_body (Writer                  *w,
               const uint8_t *p = row + x * bpp;
 
               scratch[x] = plan->color_key && !pixel_opaque (image, p, bpp, threshold)
-                             ? (uint8_t) options->transparent_index : p[0];
+                             ? (uint8_t) plan->transparent : p[0];
             }
           put_pbm_row (w, scratch, width, compress);
         }
@@ -590,7 +636,7 @@ write_body (Writer                  *w,
                   const uint8_t *p = row + x * bpp;
 
                   values[x] = plan->color_key && !pixel_opaque (image, p, bpp, threshold)
-                                ? options->transparent_index : p[0];
+                                ? plan->transparent : p[0];
                 }
             }
           else

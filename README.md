@@ -52,7 +52,7 @@ or `.lbm`. The export dialog has these options:
 | Format | Standard, HAM6, HAM8, PBM, RGBN, RGB8 | Standard writes a planar ILBM with a palette for indexed and grayscale images, and a 24-plane ILBM for RGB images. |
 | Compress (ByteRun1) | on/off | Applies to ILBM and PBM. RGBN and RGB8 always use their own run-length coding. |
 | Detect Extra Half-Brite palettes | on/off | Writes an indexed image with 33 to 64 colors as a 6-plane EHB file when the upper half of the palette is the lower half at half brightness. |
-| Transparency | Mask plane, Transparent color index, None | Mask plane adds a mask plane (ILBM) or sets the genlock bit (RGBN, RGB8); PBM has no mask plane and uses a transparent color instead. |
+| Transparency | Mask plane, Transparent color index, None | Mask plane adds a mask plane (ILBM) or sets the genlock bit (RGBN, RGB8); PBM has no mask plane and marks transparent pixels with a palette index that no opaque pixel uses. |
 | Alpha threshold | 0.0 to 1.0 | Pixels with at least this opacity are written opaque. |
 | Transparent index | 0 to 255 | Palette index written for transparent pixels with "Transparent color index". |
 | Save comment | on/off | Writes the image comment as an ANNO chunk, in ISO 8859-1. |
