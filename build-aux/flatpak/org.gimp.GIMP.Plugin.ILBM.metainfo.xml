@@ -15,14 +15,19 @@
       This plug-in replaces the import-only IFF loader that comes with GIMP 3.
     </p>
   </description>
-  <url type="homepage">https://github.com/midwan/gimpilbm</url>
-  <url type="bugtracker">https://github.com/midwan/gimpilbm/issues</url>
+  <url type="homepage">https://github.com/BlitterStudio/gimpilbm</url>
+  <url type="bugtracker">https://github.com/BlitterStudio/gimpilbm/issues</url>
   <developer id="io.github.midwan">
     <name>Dimitris Panokostas</name>
   </developer>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-2.0-only</project_license>
   <releases>
+    <release version="1.0.1" date="2026-12-08">
+      <description>
+        <p>Sign and notarize the macOS downloads with Developer ID.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-08">
       <description>
         <p>Port to GIMP 3.0 and 3.2 with a rewritten IFF codec and export of HAM6, HAM8, PBM, RGBN and RGB8.</p>

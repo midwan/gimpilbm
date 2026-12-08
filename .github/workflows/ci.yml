@@ -271,7 +271,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            runner: macos-15
+            runner: macos-26
           - arch: x86_64
             runner: macos-15-intel
     env:
@@ -348,6 +348,41 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Test release signing and notarization on Intel
+        if: matrix.arch == 'x86_64' && startsWith(github.ref, 'refs/tags/v')
+        env: &apple_signing
+          APPLE_DEVID_CERT_BASE64: ${{ secrets.APPLE_DEVID_CERT_BASE64 }}
+          APPLE_DEVID_CERT_P12_PASSWORD: ${{ secrets.APPLE_DEVID_CERT_P12_PASSWORD }}
+          APPLE_CODESIGN_IDENTITY: ${{ secrets.APPLE_CODESIGN_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_NOTARY_APPLE_ID: ${{ vars.APPLE_NOTARY_APPLE_ID || 'midwan@gmail.com' }}
+          APPLE_NOTARY_APP_PASSWORD: ${{ secrets.APPLE_NOTARY_APP_PASSWORD }}
+          APPLE_INSTALLER_CERT_BASE64: ${{ secrets.APPLE_INSTALLER_CERT_BASE64 }}
+          APPLE_INSTALLER_CERT_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_CERT_P12_PASSWORD }}
+          APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
+        run: |
+          version=$(sed -n "s/^ *version: '\(.*\)',$/\1/p" meson.build)
+          out="$RUNNER_TEMP/notary-smoke"
+          mkdir -p "$out"
+          sh build-aux/macos/package.sh release build/file-ilbm "$version" \
+            "$out/gimpilbm-${PKG_VERSION}-macos-x86_64"
+          unzip -q "$out/gimpilbm-${PKG_VERSION}-macos-x86_64.zip" -d "$out/check"
+          python3 tests/run-gimp-tests.py \
+            --plugin "$out/check/file-ilbm/file-ilbm" \
+            --gimp-console "$GIMP_APP/Contents/MacOS/gimp-console-${GIMP_SERIES}"
+
+      - name: Upload the signed Intel smoke-test archives
+        if: matrix.arch == 'x86_64' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v7
+        with:
+          # Keep this out of the automatic universal release asset collection.
+          name: macos-notary-smoke-x86_64
+          path: |
+            ${{ runner.temp }}/notary-smoke/*.zip
+            ${{ runner.temp }}/notary-smoke/*.pkg
+          if-no-files-found: error
+          retention-days: 7
+
   macos-universal:
     name: macOS universal binary and installer
     needs: macos
@@ -379,16 +414,7 @@ jobs:
 
       - name: Sign and notarize the tagged release
         if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          APPLE_DEVID_CERT_BASE64: ${{ secrets.APPLE_DEVID_CERT_BASE64 }}
-          APPLE_DEVID_CERT_P12_PASSWORD: ${{ secrets.APPLE_DEVID_CERT_P12_PASSWORD }}
-          APPLE_CODESIGN_IDENTITY: ${{ secrets.APPLE_CODESIGN_IDENTITY }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_NOTARY_APPLE_ID: ${{ vars.APPLE_NOTARY_APPLE_ID || 'midwan@gmail.com' }}
-          APPLE_NOTARY_APP_PASSWORD: ${{ secrets.APPLE_NOTARY_APP_PASSWORD }}
-          APPLE_INSTALLER_CERT_BASE64: ${{ secrets.APPLE_INSTALLER_CERT_BASE64 }}
-          APPLE_INSTALLER_CERT_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_CERT_P12_PASSWORD }}
-          APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
+        env: *apple_signing
         run: |
           version=$(sed -n "s/^ *version: '\(.*\)',$/\1/p" meson.build)
           sh build-aux/macos/package.sh release file-ilbm "$version" "$MACOS_OUTPUT/gimpilbm-${PKG_VERSION}-macos-universal"
