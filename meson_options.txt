@@ -1,0 +1,12 @@
+option('plugin', type: 'feature', value: 'auto',
+  description: 'Build the GIMP plug-in (needs gimp-3.0 and gimpui-3.0)')
+option('plugindir', type: 'string', value: '',
+  description: 'Folder that receives file-ilbm/ (default: GIMP\'s system plug-in folder)')
+option('tests', type: 'boolean', value: true,
+  description: 'Build the codec unit tests')
+option('fuzzing', type: 'boolean', value: false,
+  description: 'Build the libFuzzer target (clang only)')
+option('macos-min-version', type: 'string', value: '11.0',
+  description: 'macOS deployment target; must not be newer than GIMP.app\'s LSMinimumSystemVersion')
+option('macos-gimp-app', type: 'string', value: '/Applications/GIMP.app',
+  description: 'GIMP.app whose libraries the plug-in loads at run time')

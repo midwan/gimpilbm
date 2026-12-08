@@ -1,17 +1,19 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 
-# Custom for Visual Studio
-*.cs     diff=csharp
+# Files read by Unix tools, compilers and validators keep LF on every checkout.
+*.c                text eol=lf
+*.h                text eol=lf
+*.py               text eol=lf
+*.sh               text eol=lf
+*.yml              text eol=lf
+*.json             text eol=lf
+*.xml              text eol=lf
+meson.build        text eol=lf
+meson_options.txt  text eol=lf
+build-aux/macos/postinstall text eol=lf
 
-# Standard to msysgit
-*.doc	 diff=astextplain
-*.DOC	 diff=astextplain
-*.docx diff=astextplain
-*.DOCX diff=astextplain
-*.dot  diff=astextplain
-*.DOT  diff=astextplain
-*.pdf  diff=astextplain
-*.PDF	 diff=astextplain
-*.rtf	 diff=astextplain
-*.RTF	 diff=astextplain
+# IFF image files used as test data.
+*.iff   binary
+*.ilbm  binary
+*.lbm   binary
