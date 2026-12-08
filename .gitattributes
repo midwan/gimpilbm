@@ -11,7 +11,7 @@
 *.xml              text eol=lf
 meson.build        text eol=lf
 meson_options.txt  text eol=lf
-build-aux/macos/postinstall text eol=lf
+*.entitlements     text eol=lf
 
 # IFF image files used as test data.
 *.iff   binary
