@@ -25,18 +25,10 @@ case $mode in
     : "${APPLE_TEAM_ID:?Missing APPLE_TEAM_ID}"
     : "${APPLE_NOTARY_APPLE_ID:?Missing APPLE_NOTARY_APPLE_ID}"
     : "${APPLE_NOTARY_APP_PASSWORD:?Missing APPLE_NOTARY_APP_PASSWORD}"
-    case $APPLE_CODESIGN_IDENTITY in
-      'Developer ID Application: '*) ;;
-      *) echo 'APPLE_CODESIGN_IDENTITY must name a Developer ID Application certificate' >&2; exit 1 ;;
-    esac
     if [ -n "${APPLE_INSTALLER_CERT_BASE64:-}${APPLE_INSTALLER_CERT_P12_PASSWORD:-}${APPLE_INSTALLER_IDENTITY:-}" ]; then
       : "${APPLE_INSTALLER_CERT_BASE64:?Missing APPLE_INSTALLER_CERT_BASE64}"
       : "${APPLE_INSTALLER_CERT_P12_PASSWORD:?Missing APPLE_INSTALLER_CERT_P12_PASSWORD}"
       : "${APPLE_INSTALLER_IDENTITY:?Missing APPLE_INSTALLER_IDENTITY}"
-      case $APPLE_INSTALLER_IDENTITY in
-        'Developer ID Installer: '*) ;;
-        *) echo 'APPLE_INSTALLER_IDENTITY must name a Developer ID Installer certificate' >&2; exit 1 ;;
-      esac
       make_installer=1
     else
       echo 'Developer ID Installer credentials not configured: publishing the notarized ZIP without a .pkg.'
@@ -83,11 +75,16 @@ if [ "$mode" = release ]; then
   security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
   codesign --force --keychain "$keychain" --sign "$APPLE_CODESIGN_IDENTITY" \
     --options runtime --timestamp --entitlements "$here/file-ilbm.entitlements" "$plugin"
-  codesign --display --verbose=4 "$plugin" 2>&1 | grep -Fxq "TeamIdentifier=$APPLE_TEAM_ID"
+  # Verify the signing certificate on every slice, regardless of the identity selector.
+  # Apple Developer ID CA and Developer ID Application certificate extensions.
+  requirement="anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists
+    and certificate leaf[field.1.2.840.113635.100.6.1.13] exists
+    and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\""
+  codesign --verify --strict --all-architectures -R "=$requirement" "$plugin"
 else
   codesign --force --sign - "$plugin"
+  codesign --verify --strict --all-architectures "$plugin"
 fi
-codesign --verify --strict --all-architectures "$plugin"
 
 (cd "$work/dist" && zip -rq -X "$work/plugin.zip" file-ilbm README.md COPYING)
 submission="$work/plugin.zip"

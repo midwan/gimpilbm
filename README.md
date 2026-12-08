@@ -242,6 +242,9 @@ Release signing uses `APPLE_DEVID_CERT_BASE64`, `APPLE_DEVID_CERT_P12_PASSWORD`,
 `APPLE_CODESIGN_IDENTITY`, `APPLE_TEAM_ID`, and `APPLE_NOTARY_APP_PASSWORD` from
 GitHub Actions secrets. Set the repository variable `APPLE_NOTARY_APPLE_ID`
 if the notary account differs from BlitterStudio's.
+The signing tools resolve the identity selectors; they need not be full
+certificate names. CI checks the executable for a Developer ID Application
+signature from the configured team before submitting it to Apple.
 
 To publish a signed `.pkg` alongside the ZIP, also grant the repository
 access to `APPLE_INSTALLER_CERT_BASE64`, `APPLE_INSTALLER_CERT_P12_PASSWORD`
@@ -312,7 +315,7 @@ run.
 The GitHub Actions workflow in `.github/workflows/ci.yml` runs all of this
 on Linux, Windows and macOS and builds the release archives.
 
-## Changes in 1.0.1
+## Changes in 1.0.2
 
 - macOS release downloads are signed with Developer ID and notarized by Apple.
 - The macOS installer, when available, installs into the current user's
