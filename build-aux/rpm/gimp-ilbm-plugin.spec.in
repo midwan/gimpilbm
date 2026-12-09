@@ -1,0 +1,61 @@
+# Template: "meson dist" fills in @VERSION@ and @DATE@ (build-aux/rpm/dist-spec.sh).
+%global plugin_id org.gimp.GIMP.Plugin.ILBM
+# Upstream (Meson project and tarball) name.
+%global srcname gimpilbm
+
+Name:           gimp-ilbm-plugin
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        GIMP plug-in to import and export Amiga IFF-ILBM images
+
+License:        GPL-2.0-only
+URL:            https://github.com/BlitterStudio/gimpilbm
+# The tarball made by "meson dist", which also contains this spec file:
+#   rpmbuild -tb gimpilbm-<version>.tar.xz
+Source0:        %{url}/releases/download/v%{version}/%{srcname}-%{version}.tar.xz
+
+BuildRequires:  gcc
+BuildRequires:  meson >= 0.60.0
+BuildRequires:  pkgconfig(gimp-3.0) >= 3.0.0
+BuildRequires:  pkgconfig(gimpui-3.0) >= 3.0.0
+BuildRequires:  libappstream-glib
+
+Requires:       gimp%{?_isa} >= 3.0.0
+
+%description
+Opens and exports IFF images as used on the Amiga: ILBM, PBM, ACBM, RGBN
+and RGB8, including Extra Half-Brite, HAM6 and HAM8, 24-bit images, mask
+planes and transparent colors. Only the first frame of an ANIM file is read.
+
+This plug-in replaces the import-only IFF loader that comes with GIMP 3.
+
+%prep
+%autosetup -n %{srcname}-%{version} -p1
+
+%build
+%meson \
+    -Dplugin=enabled \
+    -Dtests=true \
+    -Dfuzzing=false
+%meson_build
+
+%install
+%meson_install
+install -Dpm 0644 build-aux/flatpak/%{plugin_id}.metainfo.xml \
+    %{buildroot}%{_metainfodir}/%{plugin_id}.metainfo.xml
+
+%check
+%meson_test
+appstream-util validate-relax --nonet \
+    %{buildroot}%{_metainfodir}/%{plugin_id}.metainfo.xml
+
+%files
+%license COPYING
+%doc README.md AUTHORS ChangeLog
+%dir %{_libdir}/gimp/3.0/plug-ins/file-ilbm
+%{_libdir}/gimp/3.0/plug-ins/file-ilbm/file-ilbm
+%{_metainfodir}/%{plugin_id}.metainfo.xml
+
+%changelog
+* @DATE@ Fredrik Rambris - @VERSION@-1
+- Upstream release @VERSION@
