@@ -99,3 +99,6 @@ if get_option('fuzzing')
     link_args: ['-fsanitize=fuzzer'],
   )
 endif
+
+# "meson dist" adds a ready-made gimp-ilbm-plugin.spec, for "rpmbuild -tb <tarball>".
+meson.add_dist_script('build-aux/rpm/dist-spec.sh', meson.project_version())

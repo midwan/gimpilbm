@@ -6,6 +6,7 @@
 *.h                text eol=lf
 *.py               text eol=lf
 *.sh               text eol=lf
+*.spec.in          text eol=lf
 *.yml              text eol=lf
 *.json             text eol=lf
 *.xml              text eol=lf

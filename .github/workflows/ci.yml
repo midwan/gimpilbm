@@ -1,6 +1,6 @@
 # Builds and tests the codec and the GIMP 3 plug-in on Linux, Windows and
-# macOS, builds the Flatpak extension, and on a v* tag collects the release
-# archives into a draft GitHub release.
+# macOS, builds the Flatpak extension and the RPM from the meson dist tarball,
+# and on a v* tag collects the release archives into a draft GitHub release.
 
 name: CI
 
@@ -168,6 +168,61 @@ jobs:
           bundle: org.gimp.GIMP.Plugin.ILBM-${{ matrix.arch }}.flatpak
           arch: ${{ matrix.arch }}
           artifact-name: gimpilbm-flatpak-${{ matrix.arch }}
+
+  rpm:
+    name: RPM from meson dist, ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Fedora
+            image: fedora:latest
+            install: dnf install -y gcc git meson rpm-build
+            builddep: dnf builddep -y
+            # The source tarball for the release comes from this job.
+            source: true
+          - name: openSUSE Tumbleweed
+            image: opensuse/tumbleweed
+            install: zypper --non-interactive install gcc git meson rpm-build
+            builddep: sh build-aux/rpm/zypper-builddep.sh
+    steps:
+      # meson dist needs a git checkout, so git must exist before checkout.
+      - name: Install git, Meson and rpmbuild
+        run: ${{ matrix.install }}
+
+      - uses: actions/checkout@v7
+
+      - name: Make the source tarball
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          meson setup build -Dplugin=disabled -Dtests=false
+          # rpmbuild runs the tests below.
+          meson dist -C build --no-tests
+
+      - name: Install the build dependencies of the generated spec
+        run: |
+          tar -xOf build/meson-dist/gimpilbm-*.tar.xz --wildcards '*/gimp-ilbm-plugin.spec' > gimp-ilbm-plugin.spec
+          ${{ matrix.builddep }} gimp-ilbm-plugin.spec
+
+      - name: Build the RPM from the tarball
+        run: rpmbuild -tb build/meson-dist/gimpilbm-*.tar.xz
+
+      - name: Keep the source tarball for the release
+        if: matrix.source
+        run: |
+          mkdir source
+          mv build/meson-dist/gimpilbm-*.tar.xz source/
+
+      - name: Upload
+        if: matrix.source
+        uses: actions/upload-artifact@v7
+        with:
+          name: gimpilbm-source
+          path: source/
+          if-no-files-found: error
 
   windows:
     name: Windows ${{ matrix.arch }}, GIMP 3.2
@@ -439,7 +494,7 @@ jobs:
   release:
     name: Draft GitHub release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [codec, linux, flatpak, windows, macos-universal]
+    needs: [codec, linux, flatpak, rpm, windows, macos-universal]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

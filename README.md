@@ -188,6 +188,20 @@ On Debian 13 or later and Ubuntu 25.04 or later:
 sudo apt install gcc meson ninja-build pkgconf libgimp-3.0-dev
 ```
 
+### RPM package (Fedora, openSUSE and others)
+
+`meson dist` makes a source tarball with a `gimp-ilbm-plugin.spec` in it,
+made from `build-aux/rpm/gimp-ilbm-plugin.spec.in`. Build the RPM straight
+from that tarball:
+
+```sh
+meson setup build
+meson dist -C build
+rpmbuild -tb build/meson-dist/gimpilbm-<version>.tar.xz
+```
+
+`meson dist` packages the last commit, not uncommitted changes.
+
 ### Windows
 
 1. Install GIMP 3.2 with the official installer and choose the "Full"
