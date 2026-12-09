@@ -12,13 +12,20 @@ License:        GPL-2.0-only
 URL:            https://github.com/BlitterStudio/gimpilbm
 # The tarball made by "meson dist", which also contains this spec file:
 #   rpmbuild -tb gimpilbm-<version>.tar.xz
+# CI attaches it to each GitHub release.
 Source0:        %{url}/releases/download/v%{version}/%{srcname}-%{version}.tar.xz
 
 BuildRequires:  gcc
 BuildRequires:  meson >= 0.60.0
 BuildRequires:  pkgconfig(gimp-3.0) >= 3.0.0
 BuildRequires:  pkgconfig(gimpui-3.0) >= 3.0.0
+# appstream-util. A file dependency would cover both names, but zypper cannot
+# install packages by file path.
+%if 0%{?suse_version}
+BuildRequires:  appstream-glib
+%else
 BuildRequires:  libappstream-glib
+%endif
 
 Requires:       gimp%{?_isa} >= 3.0.0
 
@@ -42,19 +49,19 @@ This plug-in replaces the import-only IFF loader that comes with GIMP 3.
 %install
 %meson_install
 install -Dpm 0644 build-aux/flatpak/%{plugin_id}.metainfo.xml \
-    %{buildroot}%{_metainfodir}/%{plugin_id}.metainfo.xml
+    %{buildroot}%{_datadir}/metainfo/%{plugin_id}.metainfo.xml
 
 %check
 %meson_test
 appstream-util validate-relax --nonet \
-    %{buildroot}%{_metainfodir}/%{plugin_id}.metainfo.xml
+    %{buildroot}%{_datadir}/metainfo/%{plugin_id}.metainfo.xml
 
 %files
 %license COPYING
 %doc README.md AUTHORS ChangeLog
 %dir %{_libdir}/gimp/3.0/plug-ins/file-ilbm
 %{_libdir}/gimp/3.0/plug-ins/file-ilbm/file-ilbm
-%{_metainfodir}/%{plugin_id}.metainfo.xml
+%{_datadir}/metainfo/%{plugin_id}.metainfo.xml
 
 %changelog
 * @DATE@ Fredrik Rambris - @VERSION@-1
