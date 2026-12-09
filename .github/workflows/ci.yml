@@ -150,6 +150,10 @@ jobs:
       # https://github.com/flathub/org.gimp.GIMP/blob/master/org.gimp.GIMP.json
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
       options: --privileged
+      # Use a Docker volume seeded from the image so Flatpak can rename old
+      # SDK checkouts during updates without hitting overlayfs EXDEV.
+      volumes:
+        - /var/lib/flatpak
     timeout-minutes: 45
     strategy:
       fail-fast: false
