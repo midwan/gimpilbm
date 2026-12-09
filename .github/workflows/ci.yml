@@ -179,12 +179,14 @@ jobs:
       matrix:
         include:
           - name: Fedora
+            rpm_flavor: fedora
             image: fedora:latest
             install: dnf install -y gcc git meson rpm-build
             builddep: dnf builddep -y
             # The source tarball for the release comes from this job.
             source: true
           - name: openSUSE Tumbleweed
+            rpm_flavor: opensuse-tumbleweed
             image: opensuse/tumbleweed
             install: zypper --non-interactive install gcc git meson rpm-build
             builddep: sh build-aux/rpm/zypper-builddep.sh
@@ -207,21 +209,25 @@ jobs:
           tar -xOf build/meson-dist/gimpilbm-*.tar.xz --wildcards '*/gimp-ilbm-plugin.spec' > gimp-ilbm-plugin.spec
           ${{ matrix.builddep }} gimp-ilbm-plugin.spec
 
-      - name: Build the RPM from the tarball
-        run: rpmbuild -tb build/meson-dist/gimpilbm-*.tar.xz
+      - name: Build and stage the RPM
+        env:
+          RPM_FLAVOR: ${{ matrix.rpm_flavor }}
+        run: |
+          rpmbuild --define "_rpmdir $PWD/rpm" -tb build/meson-dist/gimpilbm-*.tar.xz
+          arch=$(rpm --eval '%{_arch}')
+          mkdir rpm-release
+          mv "rpm/$arch"/gimp-ilbm-plugin-[0-9]*."$arch".rpm \
+            "rpm-release/gimpilbm-${PKG_VERSION}-${RPM_FLAVOR}-${arch}.rpm"
 
       - name: Keep the source tarball for the release
         if: matrix.source
-        run: |
-          mkdir source
-          mv build/meson-dist/gimpilbm-*.tar.xz source/
+        run: mv build/meson-dist/gimpilbm-*.tar.xz rpm-release/
 
       - name: Upload
-        if: matrix.source
         uses: actions/upload-artifact@v7
         with:
-          name: gimpilbm-source
-          path: source/
+          name: gimpilbm-rpm-${{ matrix.rpm_flavor }}
+          path: rpm-release/
           if-no-files-found: error
 
   windows:
@@ -511,6 +517,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          # Source0 uses the Meson version for both the tag and the tarball name.
+          test -f "dist/gimpilbm-${TAG#v}.tar.xz"
           ls -l dist
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber

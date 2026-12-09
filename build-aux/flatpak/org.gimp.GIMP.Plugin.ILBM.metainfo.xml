@@ -23,6 +23,11 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-2.0-only</project_license>
   <releases>
+    <release version="1.0.5" date="2026-12-09">
+      <description>
+        <p>Add RPM packages for Fedora and openSUSE Tumbleweed.</p>
+      </description>
+    </release>
     <release version="1.0.4" date="2026-12-08">
       <description>
         <p>Sign and notarize the macOS downloads with Developer ID.</p>

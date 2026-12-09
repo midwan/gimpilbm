@@ -11,8 +11,7 @@ version=$1
 # that with "meson dist --allow-dirty" the spec matches the committed files.
 template="$MESON_DIST_ROOT/build-aux/rpm/gimp-ilbm-plugin.spec.in"
 
-# The changelog date is the date of the commit being packaged, so the tarball
-# is reproducible.
+# Use the packaged commit date for the RPM changelog.
 date=$(LC_ALL=C git -C "$MESON_SOURCE_ROOT" log -1 --format=%cd --date=format:'%a %b %d %Y')
 
 sed -e "s/@VERSION@/$version/g" -e "s/@DATE@/$date/g" "$template" \

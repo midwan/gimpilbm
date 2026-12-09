@@ -190,6 +190,10 @@ sudo apt install gcc meson ninja-build pkgconf libgimp-3.0-dev
 
 ### RPM package (Fedora, openSUSE and others)
 
+Download the x86-64 RPM for your distribution from the [releases page].
+On Fedora, run `sudo dnf install ./<file>.rpm`. On openSUSE Tumbleweed,
+run `sudo zypper install ./<file>.rpm`.
+
 `meson dist` makes a source tarball with a `gimp-ilbm-plugin.spec` in it,
 made from `build-aux/rpm/gimp-ilbm-plugin.spec.in`. Build the RPM straight
 from that tarball:
@@ -328,6 +332,11 @@ run.
 
 The GitHub Actions workflow in `.github/workflows/ci.yml` runs all of this
 on Linux, Windows and macOS and builds the release archives.
+
+## Changes in 1.0.5
+
+- Added x86-64 RPMs for Fedora and openSUSE Tumbleweed. The release also
+  includes the Meson source tarball for building an RPM locally.
 
 ## Changes in 1.0.4
 
